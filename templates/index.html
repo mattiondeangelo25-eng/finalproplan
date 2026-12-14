@@ -7,9 +7,9 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
   </head>
   <body>
-    <main class="card">
+    <main class="card library-card">
       <p class="eyebrow">Community Library Book Tracker</p>
-      <h1>Welcome!</h1>
+      <h1>Book inventory</h1>
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -21,8 +21,53 @@
         {% endif %}
       {% endwith %}
 
-      <p class="intro">You’re signed in as <strong>{{ email }}</strong>.</p>
-      <p>Your account is ready. The library tracker is ready for you to get started.</p>
+      <p class="intro">Signed in as <strong>{{ email }}</strong>.</p>
+
+      <section class="add-book">
+        <h2>Add a book</h2>
+        <form method="post" action="{{ url_for('add_book') }}">
+          <label for="title">Title</label>
+          <input id="title" name="title" required>
+          <label for="author">Author</label>
+          <input id="author" name="author" required>
+          <button type="submit">Add book</button>
+        </form>
+      </section>
+
+      <section class="inventory">
+        <h2>Available inventory</h2>
+        {% if books %}
+          <div class="book-list">
+            {% for book in books %}
+              <article class="book-row">
+                <div>
+                  <strong>{{ book.title }}</strong>
+                  <span>by {{ book.author }}</span>
+                  {% if book.borrower_email %}
+                    <small>Borrowed by {{ book.borrower_email }}</small>
+                  {% else %}
+                    <small class="available">Available</small>
+                  {% endif %}
+                </div>
+                {% if book.borrower_email == email %}
+                  <form method="post" action="{{ url_for('return_book', book_id=book.id) }}">
+                    <button class="secondary" type="submit">Return</button>
+                  </form>
+                {% elif book.borrower_email %}
+                  <button class="secondary" type="button" disabled>Borrowed</button>
+                {% else %}
+                  <form method="post" action="{{ url_for('borrow_book', book_id=book.id) }}">
+                    <button type="submit">Borrow</button>
+                  </form>
+                {% endif %}
+              </article>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="empty">No books have been added yet.</p>
+        {% endif %}
+      </section>
+
       <form method="post" action="{{ url_for('logout') }}">
         <button class="secondary" type="submit">Sign out</button>
       </form>

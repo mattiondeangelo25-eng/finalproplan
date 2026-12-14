@@ -111,3 +111,116 @@ button.secondary {
   background: #eaf6ed;
   color: #205b35;
 }
+
+.auth-card {
+  max-width: 440px;
+}
+
+.auth-switch {
+  text-align: center;
+  color: #526158;
+}
+
+.auth-switch a {
+  color: #286541;
+  font-weight: 700;
+}
+
+.library-card {
+  width: min(100%, 760px);
+}
+
+.library-card h2 {
+  margin-bottom: 4px;
+  font-size: 1.1rem;
+}
+
+.add-book form {
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+}
+
+.add-book label {
+  grid-row: 1;
+}
+
+.add-book input {
+  grid-row: 2;
+}
+
+.add-book button {
+  grid-column: 1 / -1;
+}
+
+.inventory {
+  margin-top: 28px;
+}
+
+.book-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.book-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid #dce5de;
+  border-radius: 8px;
+}
+
+.book-row div {
+  display: grid;
+  gap: 3px;
+}
+
+.book-row span,
+.book-row small,
+.empty {
+  color: #637068;
+}
+
+.book-row small.available {
+  color: #205b35;
+  font-weight: 700;
+}
+
+.book-row form {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.book-row button {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  body {
+    align-items: start;
+  }
+
+  .card {
+    padding: 24px;
+  }
+
+  .add-book form {
+    grid-template-columns: 1fr;
+  }
+
+  .add-book label,
+  .add-book input {
+    grid-row: auto;
+  }
+
+  .add-book button {
+    grid-column: auto;
+  }
+
+  .book-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
