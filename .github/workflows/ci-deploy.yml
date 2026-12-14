@@ -1,0 +1,115 @@
+name: Test and deploy
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  deploy:
+    name: Deploy to Cloud Run
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      GCP_CLOUD_RUN_SERVICE: ${{ vars.GCP_CLOUD_RUN_SERVICE }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Capture current serving revision
+        id: previous
+        shell: bash
+        run: |
+          service_exists="$(gcloud run services list \
+            --region="$GCP_REGION" \
+            --project="$GCP_PROJECT_ID" \
+            --filter="metadata.name=$GCP_CLOUD_RUN_SERVICE" \
+            --format='value(metadata.name)')"
+
+          if [ "$service_exists" = "$GCP_CLOUD_RUN_SERVICE" ]; then
+            previous_traffic="$(gcloud run services describe "$GCP_CLOUD_RUN_SERVICE" \
+              --region="$GCP_REGION" \
+              --project="$GCP_PROJECT_ID" \
+              --format=json | jq -r '[.status.traffic[] | select(.revisionName != null and (.percent // 0) > 0) | "\(.revisionName)=\(.percent)"] | join(",")')"
+            if [ -z "$previous_traffic" ]; then
+              echo "The Cloud Run service exists but has no revision traffic assignment to roll back to." >&2
+              exit 1
+            fi
+            echo "traffic=$previous_traffic" >> "$GITHUB_OUTPUT"
+          else
+            echo "traffic=" >> "$GITHUB_OUTPUT"
+            echo "No existing service found; this is its first deployment."
+          fi
+
+      - name: Deploy to Cloud Run
+        id: deploy
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ vars.GCP_CLOUD_RUN_SERVICE }}
+          region: ${{ vars.GCP_REGION }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          source: .
+          env_vars: FLASK_SECRET_KEY=${{ secrets.FLASK_SECRET_KEY }}
+
+      - name: Verify deployed revision is ready
+        id: readiness
+        shell: bash
+        run: |
+          latest_created="$(gcloud run services describe "$GCP_CLOUD_RUN_SERVICE" \
+            --region="$GCP_REGION" \
+            --project="$GCP_PROJECT_ID" \
+            --format='value(status.latestCreatedRevisionName)')"
+          latest_ready="$(gcloud run services describe "$GCP_CLOUD_RUN_SERVICE" \
+            --region="$GCP_REGION" \
+            --project="$GCP_PROJECT_ID" \
+            --format='value(status.latestReadyRevisionName)')"
+
+          if [ -z "$latest_created" ] || [ "$latest_created" != "$latest_ready" ]; then
+            echo "Latest revision is not ready (created: ${latest_created:-none}; ready: ${latest_ready:-none})." >&2
+            exit 1
+          fi
+          echo "Cloud Run revision $latest_ready is ready."
+
+      - name: Roll back traffic to previous revision
+        if: ${{ failure() && steps.previous.outputs.traffic != '' && (steps.deploy.outcome == 'failure' || steps.readiness.outcome == 'failure') }}
+        shell: bash
+        run: |
+          gcloud run services update-traffic "$GCP_CLOUD_RUN_SERVICE" \
+            --region="$GCP_REGION" \
+            --project="$GCP_PROJECT_ID" \
+            --to-revisions="${{ steps.previous.outputs.traffic }}"
